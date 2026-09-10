@@ -1,7 +1,8 @@
-from datetime import datetime
+from datetime import date, datetime, time, timezone
 from enum import Enum
 import inspect
 import json
+from zoneinfo import ZoneInfo
 
 from .check_list_item import CheckListItem, TaskStatus
 
@@ -83,11 +84,44 @@ class Task(CheckListItem):
 
         def _handle_datetime(value):
             if isinstance(value, datetime):
-                # Removing `:` from the timezone information as TickTick expects +0000 format
-                modified_date = value.isoformat().rsplit(":", 1)
-                if len(modified_date) > 1 and len(modified_date[1]) == 2:
-                    return modified_date[0] + modified_date[1]
-                return value.isoformat()
+                aware_dt = value
+                if aware_dt.tzinfo is None:
+                    if self.timeZone:
+                        try:
+                            aware_dt = aware_dt.replace(tzinfo=ZoneInfo(self.timeZone))
+                        except Exception:
+                            aware_dt = aware_dt.replace(tzinfo=timezone.utc)
+                    else:
+                        try:
+                            from homeassistant.util import dt as dt_util
+                            aware_dt = aware_dt.replace(tzinfo=dt_util.get_default_time_zone())
+                        except Exception:
+                            aware_dt = aware_dt.replace(tzinfo=timezone.utc)
+                return aware_dt.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+            if isinstance(value, date):
+                # Date object without time (e.g. from Home Assistant TodoItem with due_date)
+                tz = None
+                if self.timeZone:
+                    try:
+                        tz = ZoneInfo(self.timeZone)
+                    except Exception:
+                        tz = timezone.utc
+                else:
+                    try:
+                        from homeassistant.util import dt as dt_util
+                        tz = dt_util.get_default_time_zone()
+                    except Exception:
+                        tz = timezone.utc
+                aware_dt = datetime.combine(value, time.min, tzinfo=tz)
+                return aware_dt.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+            if isinstance(value, str):
+                s = value.strip()
+                if len(s) >= 6 and s[-3] == ":" and (s[-6] in ("+", "-")):
+                    return s[:-3] + s[-2:]
+                return s
+
             if isinstance(value, Enum):
                 return value.value
             return value
@@ -100,6 +134,13 @@ class Task(CheckListItem):
             }
 
         d = filter_none(self.__dict__)
+
+        # If dueDate or startDate is date-only and isAllDay was not explicitly specified, default isAllDay to True
+        if "isAllDay" not in d:
+            if (isinstance(self.dueDate, date) and not isinstance(self.dueDate, datetime)) or (
+                isinstance(self.startDate, date) and not isinstance(self.startDate, datetime)
+            ):
+                d["isAllDay"] = True
 
         # Convert nested checklist items to plain dicts
         if "items" in d and isinstance(d["items"], list):

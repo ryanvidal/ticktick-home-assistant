@@ -1,6 +1,6 @@
 import asyncio
+from datetime import date, datetime, time
 from typing import Any
-from datetime import datetime
 
 from custom_components.ticktick.coordinator import TickTickCoordinator
 from custom_components.ticktick.ticktick_api_python.models.task import Task, TaskStatus
@@ -15,6 +15,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 
@@ -31,16 +32,25 @@ async def async_setup_entry(
     )
 
 
-def _format_date_for_comparison(date_value) -> str:
+def _format_date_for_comparison(date_value: Any) -> str:
     """Format a date value for comparison, handling different types."""
     if date_value is None:
         return ""
     if isinstance(date_value, datetime):
-        # Convert datetime to string in a consistent format
-        return date_value.isoformat()
+        return date_value.strftime("%Y-%m-%d %H:%M:%S")
+    if isinstance(date_value, date):
+        return date_value.strftime("%Y-%m-%d")
     if isinstance(date_value, str):
-        return date_value.strip()
-    # For any other type, convert to string
+        s = date_value.strip()
+        if not s:
+            return ""
+        try:
+            dt_obj = datetime.fromisoformat(s)
+            if dt_obj.hour == 0 and dt_obj.minute == 0 and dt_obj.second == 0:
+                return dt_obj.strftime("%Y-%m-%d")
+            return dt_obj.strftime("%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            return s
     return str(date_value).strip()
 
 
@@ -56,21 +66,35 @@ def _map_task(
         if (item.description or "").strip() != (api_task.content or "").strip():
             api_task.content = item.description
             modified = True
-        
+
         # Handle due date comparison with proper type checking
         item_due_str = _format_date_for_comparison(item.due)
         api_due_str = _format_date_for_comparison(api_task.dueDate)
-        
+
         if item_due_str != api_due_str:
             api_task.dueDate = item.due
+            if isinstance(item.due, datetime):
+                api_task.isAllDay = False
+            elif isinstance(item.due, date):
+                api_task.isAllDay = True
+            elif item.due is None:
+                api_task.isAllDay = False
             modified = True
-            
+
         return api_task, modified
+
+    is_all_day = None
+    if isinstance(item.due, datetime):
+        is_all_day = False
+    elif isinstance(item.due, date):
+        is_all_day = True
+
     return Task(
         projectId=projectId,
         title=item.summary,
         content=item.description,
         dueDate=item.due,
+        isAllDay=is_all_day,
     ), modified
 
 
@@ -118,6 +142,17 @@ class TickTickTodoListEntity(CoordinatorEntity[TickTickCoordinator], TodoListEnt
                     continue
 
                 for task in project_with_tasks.tasks:
+                    due_val = None
+                    if task.dueDate:
+                        try:
+                            dt_obj = datetime.fromisoformat(task.dueDate)
+                            if task.isAllDay:
+                                due_val = dt_obj.date()
+                            else:
+                                due_val = dt_util.as_local(dt_obj)
+                        except (ValueError, TypeError):
+                            due_val = task.dueDate
+
                     tasks_to_add.insert(0,  # noqa: PERF401
                         TodoItem(
                             uid=task.id,
@@ -125,7 +160,7 @@ class TickTickTodoListEntity(CoordinatorEntity[TickTickCoordinator], TodoListEnt
                             status=TodoItemStatus.COMPLETED
                             if task.status == TaskStatus.COMPLETED
                             else TodoItemStatus.NEEDS_ACTION,
-                            due=task.dueDate,
+                            due=due_val,
                             description=task.content or None,  # Don't use empty string
                         )
                     )

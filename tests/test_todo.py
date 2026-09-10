@@ -1,7 +1,7 @@
 """Tests for TickTick TodoListEntity and task completion/reopening."""
 
 import asyncio
-from datetime import datetime
+from datetime import date, datetime
 import unittest
 from unittest.mock import AsyncMock, MagicMock
 
@@ -48,7 +48,14 @@ class TestTodoEntity(unittest.TestCase):
         self.assertEqual(_format_date_for_comparison(None), "")
         self.assertEqual(_format_date_for_comparison("2026-03-15"), "2026-03-15")
         dt = datetime(2026, 3, 15, 12, 0)
-        self.assertEqual(_format_date_for_comparison(dt), dt.isoformat())
+        self.assertEqual(_format_date_for_comparison(dt), "2026-03-15 12:00:00")
+        d = date(2026, 3, 15)
+        self.assertEqual(_format_date_for_comparison(d), "2026-03-15")
+        # All-day TickTick ISO string matches date
+        self.assertEqual(
+            _format_date_for_comparison(d),
+            _format_date_for_comparison("2026-03-15T00:00:00+0000"),
+        )
 
     def test_map_task_create_and_update(self):
         """Test converting TodoItem to Task."""
@@ -56,15 +63,16 @@ class TestTodoEntity(unittest.TestCase):
             uid="t1",
             summary="Item Summary",
             description="Item Notes",
-            due=datetime(2026, 3, 15, 12, 0),
+            due=date(2026, 3, 15),
         )
 
-        # Mapping for creation
+        # Mapping for creation with date-only sets isAllDay=True
         task, modified = _map_task(todo_item, "proj_1")
         self.assertEqual(task.projectId, "proj_1")
         self.assertEqual(task.title, "Item Summary")
         self.assertEqual(task.content, "Item Notes")
         self.assertEqual(task.dueDate, todo_item.due)
+        self.assertTrue(task.isAllDay)
 
         # Mapping for update of existing task
         existing_task = Task(
@@ -72,20 +80,36 @@ class TestTodoEntity(unittest.TestCase):
             projectId="proj_1",
             title="Old Summary",
             content="Old Notes",
-            dueDate=datetime(2026, 3, 10, 12, 0),
+            dueDate="2026-03-10T00:00:00+0000",
         )
         updated_task, is_modified = _map_task(todo_item, "proj_1", existing_task)
         self.assertTrue(is_modified)
         self.assertEqual(updated_task.title, "Item Summary")
         self.assertEqual(updated_task.content, "Item Notes")
+        self.assertEqual(updated_task.dueDate, date(2026, 3, 15))
+        self.assertTrue(updated_task.isAllDay)
 
     def test_handle_coordinator_update(self):
         """Test updating entity items from coordinator data."""
         pwt = ProjectWithTasks(
             project=Project(id="proj_1", name="My Project"),
             tasks=[
-                Task(id="t1", projectId="proj_1", title="Task 1", status=TaskStatus.NORMAL),
-                Task(id="t2", projectId="proj_1", title="Task 2", status=TaskStatus.COMPLETED),
+                Task(
+                    id="t1",
+                    projectId="proj_1",
+                    title="Task 1",
+                    status=TaskStatus.NORMAL,
+                    dueDate="2026-09-10T00:00:00+0000",
+                    isAllDay=True,
+                ),
+                Task(
+                    id="t2",
+                    projectId="proj_1",
+                    title="Task 2",
+                    status=TaskStatus.COMPLETED,
+                    dueDate="2026-09-10T14:30:00+0000",
+                    isAllDay=False,
+                ),
             ],
         )
         self.coordinator.data = [pwt]
@@ -99,17 +123,28 @@ class TestTodoEntity(unittest.TestCase):
         t2_item = next(i for i in items if i.uid == "t2")
         self.assertEqual(t1_item.status, TodoItemStatus.NEEDS_ACTION)
         self.assertEqual(t2_item.status, TodoItemStatus.COMPLETED)
+        # t1 was isAllDay, should be parsed to date
+        self.assertIsInstance(t1_item.due, date)
+        self.assertNotIsInstance(t1_item.due, datetime)
+        self.assertEqual(t1_item.due, date(2026, 9, 10))
+        # t2 was time-based, should be parsed to datetime
+        self.assertIsInstance(t2_item.due, datetime)
 
     def test_async_create_todo_item(self):
-        """Test async_create_todo_item call."""
+        """Test async_create_todo_item call with date."""
         async def run():
             item = TodoItem(
-                summary="New Todo",
+                summary="New Todo with date",
                 description="Notes",
                 status=TodoItemStatus.NEEDS_ACTION,
+                due=date(2026, 9, 10),
             )
             await self.entity.async_create_todo_item(item)
             self.coordinator.api.create_task.assert_called_once()
+            called_task = self.coordinator.api.create_task.call_args[0][0]
+            # Ensure JSON serialization doesn't throw TypeError for date
+            json_str = called_task.toJSON()
+            self.assertIn("2026-09-10T00:00:00", json_str)
             self.coordinator.async_refresh.assert_called_once()
 
         asyncio.run(run())

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime, time
 from enum import IntFlag
 
 
@@ -63,6 +63,8 @@ class CheckListItem:
                 return None
             if isinstance(val, datetime):
                 s = val.isoformat()
+            elif isinstance(val, date):
+                s = datetime.combine(val, time.min).isoformat()
             elif isinstance(val, int):
                 # TickTick usually uses ms timestamps
                 s = datetime.fromtimestamp(val / 1000).isoformat()

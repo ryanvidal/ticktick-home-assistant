@@ -114,6 +114,31 @@ class TestTaskModel(unittest.TestCase):
         task_abandoned = Task(projectId="p", title="T", status=TaskStatus.ABANDONED)
         self.assertEqual(task_abandoned.to_dict()["status"], -1)
 
+    def test_task_date_serialization(self):
+        """Test date and datetime serialization in Task.to_dict and toJSON."""
+        from datetime import date
+
+        # Pure date object (e.g. from Home Assistant TodoItem due_date)
+        task_date = Task(projectId="p", title="T", dueDate=date(2026, 9, 10))
+        d_date = task_date.to_dict()
+        self.assertTrue(d_date.get("isAllDay"))
+        self.assertTrue(d_date["dueDate"].startswith("2026-09-10T00:00:00"))
+        # Verify JSON serialization does not raise TypeError: Object of type date is not JSON serializable
+        json_date = task_date.toJSON()
+        self.assertIn("2026-09-10T00:00:00", json_date)
+
+        # Datetime object (naive)
+        task_dt = Task(projectId="p", title="T", dueDate=datetime(2026, 9, 10, 14, 30))
+        d_dt = task_dt.to_dict()
+        self.assertTrue(d_dt["dueDate"].startswith("2026-09-10T14:30:00"))
+        json_dt = task_dt.toJSON()
+        self.assertIn("2026-09-10T14:30:00", json_dt)
+
+        # ISO string with colon in timezone
+        task_str = Task(projectId="p", title="T", dueDate="2026-09-10T14:30:00+00:00")
+        d_str = task_str.to_dict()
+        self.assertEqual(d_str["dueDate"], "2026-09-10T14:30:00+0000")
+
     def test_task_from_dict_defaults(self):
         """Test default values when optional fields are omitted."""
         task = Task.from_dict({"projectId": "p123"})

@@ -167,6 +167,7 @@ ha_components_todo.TodoListEntity = MockTodoListEntity
 ha_components_todo.TodoItem = MockTodoItem
 
 ha_util_dt.get_default_time_zone.return_value = None
+ha_util_dt.as_local.side_effect = lambda dt: dt
 
 
 class MockPlatform(str, Enum):
