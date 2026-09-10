@@ -1,5 +1,28 @@
 {
     "config": {
+        "step": {
+            "user": {
+                "title": "Pick authentication method",
+                "description": "The credentials you want to use to authenticate.",
+                "menu_options": {
+                    "token": "API token",
+                    "oauth2": "Application credentials"
+                }
+            },
+            "token": {
+                "title": "API token",
+                "description": "Generate an API Token in the TickTick Web App under Settings > Account > API Token and paste it below.",
+                "data": {
+                    "access_token": "API token"
+                }
+            },
+            "pick_implementation": {
+                "title": "Pick authentication method"
+            }
+        },
+        "error": {
+            "invalid_auth": "Invalid authentication"
+        },
         "abort": {
             "already_configured": "Account is already configured",
             "already_in_progress": "Configuration flow is already in progress",
@@ -14,11 +37,6 @@
         },
         "create_entry": {
             "default": "Successfully authenticated"
-        },
-        "step": {
-            "pick_implementation": {
-                "title": "Pick authentication method"
-            }
         }
     }
 }

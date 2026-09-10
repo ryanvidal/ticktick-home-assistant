@@ -159,8 +159,20 @@ class TickTickTodoListEntity(CoordinatorEntity[TickTickCoordinator], TodoListEnt
                                 projectId=self._project_id, taskId=item.uid
                             )
                             return True
-                        # else:
-                        # Not supported by TickTick as they don't return completed tasks
+                        if item.status == TodoItemStatus.NEEDS_ACTION:
+                            if api_task:
+                                api_task.status = TaskStatus.NORMAL
+                                await self.coordinator.api.update_task(api_task)
+                            else:
+                                await self.coordinator.api.update_task(
+                                    {
+                                        "id": item.uid,
+                                        "projectId": self._project_id,
+                                        "title": item.summary or existing_item.summary,
+                                        "status": 0,
+                                    }
+                                )
+                            return True
             return False
 
         projects_with_tasks = self.coordinator.data

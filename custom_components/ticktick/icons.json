@@ -9,11 +9,50 @@
         "complete_task": {
             "service": "mdi:check-decagram"
         },
+        "complete_multiple_tasks": {
+            "service": "mdi:checkbox-multiple-marked-circle"
+        },
         "delete_task": {
             "service": "mdi:delete"
         },
+        "update_task": {
+            "service": "mdi:file-edit"
+        },
+        "move_task": {
+            "service": "mdi:folder-move"
+        },
+        "search_tasks": {
+            "service": "mdi:magnify"
+        },
         "get_projects": {
             "service": "mdi:list-box"
+        },
+        "get_project": {
+            "service": "mdi:folder-outline"
+        },
+        "get_detailed_project": {
+            "service": "mdi:folder-table"
+        },
+        "create_project": {
+            "service": "mdi:folder-plus"
+        },
+        "update_project": {
+            "service": "mdi:folder-edit"
+        },
+        "delete_project": {
+            "service": "mdi:folder-remove"
+        },
+        "get_tags": {
+            "service": "mdi:tag-multiple"
+        },
+        "create_tag": {
+            "service": "mdi:tag-plus"
+        },
+        "get_habits": {
+            "service": "mdi:repeat"
+        },
+        "checkin_habit": {
+            "service": "mdi:checkbox-marked-circle-plus-outline"
         }
     }
 }

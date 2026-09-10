@@ -5,12 +5,13 @@ from enum import IntFlag
 class TaskStatus(IntFlag):
     """Enum for a Task status."""
 
+    ABANDONED = -1
     NORMAL = 0
     COMPLETED_1 = 1
     COMPLETED_2 = 2
     COMPLETED = (
         COMPLETED_1 | COMPLETED_2
-    )  # Somehow TickTick uses 1 as completed in CheckListItem and 2 in Task
+    )  # TickTick uses 1 as completed in CheckListItem and 2 in Task
 
 
 class CheckListItem:

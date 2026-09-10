@@ -56,8 +56,8 @@ class TickTickCoordinator(DataUpdateCoordinator[list[ProjectWithTasks]]):
         except Exception as err:
             raise UpdateFailed(f"Error communicating with API: {err}") from err
 
-    async def async_get_projects(self) -> list[Project]:
-        """Return TickTick projects fetched at most once."""
-        if self._projects is None:
+    async def async_get_projects(self, force_refresh: bool = False) -> list[Project]:
+        """Return TickTick projects."""
+        if self._projects is None or force_refresh:
             self._projects = await self.api.get_projects()
         return self._projects

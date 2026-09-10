@@ -42,10 +42,16 @@ class Task(CheckListItem):
         reminders: list[str]
         | None = None,  # Example [ "TRIGGER:P0DT9H0M0S", "TRIGGER:PT0S" ]
         repeatFlag: str | None = None,  # Example "RRULE:FREQ=DAILY;INTERVAL=1"
+        repeatFrom: str | None = None,  # Recurrence mode: "0", "1", "2"
         status: TaskStatus | None = None,
         items: list[CheckListItem] | None = None,
+        tags: list[str] | None = None,
+        parentId: str | None = None,
+        kind: str | None = None,
+        assigneeUsername: str | None = None,
+        focusSummaries: list[dict] | None = None,
     ) -> None:
-        """Intialize a Task object."""
+        """Initialize a Task object."""
         CheckListItem.__init__(
             self,
             id,
@@ -65,72 +71,102 @@ class Task(CheckListItem):
         self.priority = priority
         self.reminders = reminders if reminders else []
         self.repeatFlag = repeatFlag
+        self.repeatFrom = repeatFrom
+        self.tags = tags if tags else []
+        self.parentId = parentId
+        self.kind = kind
+        self.assigneeUsername = assigneeUsername
+        self.focusSummaries = focusSummaries if focusSummaries else []
 
-    def toJSON(self):
-        """Serialize Task to json."""
+    def to_dict(self) -> dict:
+        """Convert Task to dictionary for serialization."""
+
+        def _handle_datetime(value):
+            if isinstance(value, datetime):
+                # Removing `:` from the timezone information as TickTick expects +0000 format
+                modified_date = value.isoformat().rsplit(":", 1)
+                if len(modified_date) > 1 and len(modified_date[1]) == 2:
+                    return modified_date[0] + modified_date[1]
+                return value.isoformat()
+            if isinstance(value, Enum):
+                return value.value
+            return value
 
         def filter_none(d):
-            """Filter out None values from dictionary."""
             return {
                 k: _handle_datetime(v)
                 for k, v in d.items()
                 if v is not None and v != []
             }
 
-        @staticmethod
-        def _handle_datetime(value):
-            """Handle special cases for JSON serialization."""
-            if isinstance(value, datetime):
-                # Removing `:` from the timezone information as TickTick doesnt accept them
-                modified_date = value.isoformat().rsplit(":", 1)
-                return modified_date[0] + modified_date[1]
-            if isinstance(value, Enum):
-                return value.value
-            return value
-
         d = filter_none(self.__dict__)
 
-        # Convert nested checklist items to plain dicts (and filter Nones there too)
+        # Convert nested checklist items to plain dicts
         if "items" in d and isinstance(d["items"], list):
             def item_to_dict(item):
-                di = filter_none(item.__dict__)
+                if hasattr(item, "to_dict"):
+                    di = item.to_dict()
+                else:
+                    di = filter_none(item.__dict__)
                 if "status" in di:
-                    # For checklist items TickTick expects 0 (normal) or 1 (completed)
                     di["status"] = 1 if int(di["status"]) else 0
                 return di
             d["items"] = [item_to_dict(i) for i in d["items"]]
 
-        # For the parent task, ensure status domain is 0/2 (TickTick quirk)
+        # Handle task status domain: Normal: 0, Completed: 2, Abandoned: -1
         if "status" in d:
-            d["status"] = 2 if int(d["status"]) else 0
+            status_int = int(d["status"])
+            if status_int == -1:
+                d["status"] = -1
+            elif status_int in (1, 2, TaskStatus.COMPLETED):
+                d["status"] = 2
+            else:
+                d["status"] = 0
 
-        return json.dumps(d, sort_keys=True)
+        return d
+
+    def toJSON(self):
+        """Serialize Task to json."""
+        return json.dumps(self.to_dict(), sort_keys=True)
 
     @classmethod
     def get_arg_names(cls) -> list[str]:
         """Dynamically retrieve the names of parameters from the __init__ method for a service."""
-        # Get the signature of the __init__ method
         sig = inspect.signature(cls.__init__)
         return [
             param_name
             for param_name, param in sig.parameters.items()
-            if param_name != "self"
-            if param_name != "id"
+            if param_name not in ("self", "id")
         ]
 
     @staticmethod
     def from_dict(data: dict) -> "Task":
         """Create a Task instance from a dictionary."""
+        status_val = data.get("status", TaskStatus.NORMAL.value)
+        try:
+            status_int = int(status_val) if status_val is not None else 0
+            if status_int == -1:
+                status = TaskStatus.ABANDONED
+            elif status_int in (1, 2):
+                status = TaskStatus.COMPLETED
+            else:
+                status = TaskStatus.NORMAL
+        except (ValueError, TypeError):
+            status = TaskStatus.NORMAL
+
+        priority_val = data.get("priority", TaskPriority.NONE.value)
+        try:
+            priority = TaskPriority(priority_val)
+        except (ValueError, KeyError):
+            priority = TaskPriority.NONE
 
         return Task(
-            projectId=data["projectId"],
-            title=data.get("title")
-            if data.get("title")
-            else "Unnamed Task",
+            projectId=data.get("projectId", ""),
+            title=data.get("title", "Unnamed Task"),
             id=data.get("id"),
             desc=data.get("desc"),
             content=data.get("content"),
-            priority=TaskPriority(data.get("priority", TaskPriority.NONE.value)),
+            priority=priority,
             sortOrder=data.get("sortOrder"),
             isAllDay=data.get("isAllDay"),
             startDate=data.get("startDate"),
@@ -139,8 +175,14 @@ class Task(CheckListItem):
             timeZone=data.get("timeZone"),
             reminders=data.get("reminders", []),
             repeatFlag=data.get("repeatFlag"),
-            status=TaskStatus(data.get("status", TaskStatus.NORMAL.value)),
+            repeatFrom=data.get("repeatFrom"),
+            status=status,
             items=[CheckListItem.from_dict(item) for item in data.get("items", [])]
             if data.get("items")
             else [],
+            tags=data.get("tags", []),
+            parentId=data.get("parentId"),
+            kind=data.get("kind"),
+            assigneeUsername=data.get("assigneeUsername"),
+            focusSummaries=data.get("focusSummaries", []),
         )

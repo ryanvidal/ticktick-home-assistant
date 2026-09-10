@@ -1,9 +1,27 @@
 {
     "config": {
         "step": {
+            "user": {
+                "title": "[%key:common::config_flow::title::oauth2_pick_implementation%]",
+                "description": "[%key:common::config_flow::description::implementation%]",
+                "menu_options": {
+                    "token": "[%key:common::config_flow::data::api_token%]",
+                    "oauth2": "[%key:common::config_flow::data::implementation%]"
+                }
+            },
+            "token": {
+                "title": "[%key:common::config_flow::data::api_token%]",
+                "description": "Generate an API Token in the TickTick Web App under Settings > Account > API Token and paste it below.",
+                "data": {
+                    "access_token": "[%key:common::config_flow::data::api_token%]"
+                }
+            },
             "pick_implementation": {
                 "title": "[%key:common::config_flow::title::oauth2_pick_implementation%]"
             }
+        },
+        "error": {
+            "invalid_auth": "[%key:common::config_flow::error::invalid_auth%]"
         },
         "abort": {
             "already_configured": "[%key:common::config_flow::abort::already_configured_account%]",

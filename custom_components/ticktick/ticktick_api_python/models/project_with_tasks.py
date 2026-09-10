@@ -1,3 +1,4 @@
+from .column import Column
 from .project import Project
 from .task import Task
 
@@ -8,33 +9,36 @@ class ProjectWithTasks:
     def __init__(
         self,
         project: Project,
-        tasks: list[Task] | None,
-        columns: any,  # TODO
+        tasks: list[Task] | None = None,
+        columns: list[Column] | None = None,
     ) -> None:
-        """Intialize a ProjectWithTasks object."""
+        """Initialize a ProjectWithTasks object."""
         self.project = project
-        self.tasks = tasks
-        self.columns = columns
+        self.tasks = tasks if tasks is not None else []
+        self.columns = columns if columns is not None else []
 
     @staticmethod
     def from_dict(data: dict) -> "ProjectWithTasks":
         """Create a ProjectWithTasks instance from a dictionary."""
-        project = Project.from_dict(data["project"])
+        project = Project.from_dict(data["project"]) if "project" in data else None
         tasks = (
             [
                 Task.from_dict(task)
                 for task in data.get("tasks", [])
-                if task.get("status") in (0, "0", None) # Filtering out status 1 and 2 as it's not supported in HomeAssistant
+                if task.get("status") in (0, "0", None)
             ]
             if data.get("tasks")
-            else None
+            else []
         )
-        columns = data.get(
-            "columns"
-        )  # TODO: Update with the appropriate logic once columns type is defined
+        columns = (
+            [Column.from_dict(col) for col in data.get("columns", [])]
+            if data.get("columns")
+            else []
+        )
 
         return ProjectWithTasks(
             project=project,
             tasks=tasks,
             columns=columns,
         )
+
